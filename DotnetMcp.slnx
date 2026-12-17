@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/DotnetMcp/DotnetMcp.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DotnetMcp.Tests/DotnetMcp.Tests.csproj" />
+  </Folder>
 </Solution>
