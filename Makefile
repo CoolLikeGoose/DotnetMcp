@@ -1,4 +1,4 @@
-OUT ?= C:/Code/Tools/DotnetMcp
+OUT ?= C:/Code/Tools/DotnetMcpBuild
 
 .PHONY: build test publish clean
 
