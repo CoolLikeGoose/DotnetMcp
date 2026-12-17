@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Xml.Linq;
+using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
 namespace DotnetMcp.Tools;
@@ -17,27 +19,82 @@ public sealed class DevTools(PathGuard guard)
 
         if (code == 0) return "Build succeeded";
 
-        var output = stdout + "\n" + stderr;
-        var errors = Lines(output).Where(l => l.Contains(": error ")).Distinct().Take(30).ToList();
-        return "Build failed\n" + string.Join('\n', errors.Count > 0 ? errors : Lines(output).TakeLast(30));
+        return "Build failed\n" + Errors(stdout + "\n" + stderr);
     }
 
     [McpServerTool(Name = "dotnet_test")]
-    [Description("Runs tests and returns the summary and failures.")]
-    public async Task<string> Test(string path = ".", CancellationToken token = default)
+    [Description("Runs tests. Returns counts and, for failed tests, name, message and line.")]
+    public async Task<string> Test(
+        [Description("Path to .sln, .slnx, .csproj or folder")] string path = ".",
+        [Description("Test or class name, or a dotnet test --filter expression")] string? filter = null,
+        CancellationToken token = default)
     {
-        var (code, stdout, stderr) = await ProcessRunner.RunAsync(
-            "dotnet", guard.Root, token, "test", guard.Resolve(path), "--nologo", "-v:q");
+        var results = Directory.CreateTempSubdirectory("dotnetmcp-trx-");
+        try
+        {
+            List<string> args =
+            [
+                "test", guard.Resolve(path), "--nologo", "-v:q",
+                "--logger", "trx", "--results-directory", results.FullName
+            ];
+            if (!string.IsNullOrWhiteSpace(filter)) args.AddRange(["--filter", filter]);
 
-        var lines = Lines(stdout + "\n" + stderr);
-        if (code != 0)
-            return "Tests failed\n" + string.Join('\n', lines.TakeLast(60));
+            var (code, stdout, stderr) = await ProcessRunner.RunAsync("dotnet", guard.Root, token, [.. args]);
 
-        // exit code 0 also means "there was nothing to run"
-        var ran = lines.Any(l => l.Contains("total:", StringComparison.OrdinalIgnoreCase));
-        return ran
-            ? "Tests succeeded\n" + string.Join('\n', lines.TakeLast(5))
-            : "No tests were run";
+            var reports = results.GetFiles("*.trx")
+                .Select(f => TrxReport.Parse(XDocument.Load(f.FullName)))
+                .ToList();
+
+            var total = reports.Sum(r => r.Total);
+            var summary = $"total: {total}, passed: {reports.Sum(r => r.Passed)}, failed: {reports.Sum(r => r.Failed)}";
+            var failures = reports.SelectMany(r => r.Failures).Take(10).ToList();
+
+            if (failures.Count > 0)
+                return $"Tests failed ({summary})\n\n" + string.Join("\n\n", failures);
+            if (code != 0)
+                return "Test run failed\n" + Errors(stdout + "\n" + stderr);
+
+            return total == 0 ? "No tests were run" : $"Tests succeeded ({summary})";
+        }
+        finally
+        {
+            results.Delete(recursive: true);
+        }
+    }
+
+    [McpServerTool(Name = "git_commit")]
+    [Description("Commits only the listed files with the given message. Does not push.")]
+    public async Task<string> GitCommit(
+        [Description("Files relative to the root")] string[] files,
+        string message,
+        CancellationToken token = default)
+    {
+        if (files.Length == 0 || string.IsNullOrWhiteSpace(message))
+            throw new McpException("files and message are required");
+
+        var paths = files.Select(f =>
+        {
+            var full = guard.Resolve(f);
+            if (Directory.Exists(full))
+                throw new McpException($"List files, not directories: {f}");
+            return Path.GetRelativePath(guard.Root, full);
+        }).ToArray();
+
+        // deleted files cannot be added, commit picks them up by path
+        var existing = paths.Where(p => File.Exists(Path.Combine(guard.Root, p))).ToArray();
+        if (existing.Length > 0)
+        {
+            var add = await ProcessRunner.RunAsync(
+                "git", guard.Root, token, ["--literal-pathspecs", "add", "--", .. existing]);
+            if (add.ExitCode != 0) return "git add failed\n" + add.Error;
+        }
+
+        var commit = await ProcessRunner.RunAsync(
+            "git", guard.Root, token, ["--literal-pathspecs", "commit", "-m", message, "--", .. paths]);
+
+        return commit.ExitCode == 0
+            ? commit.Output
+            : "git commit failed\n" + commit.Output + commit.Error;
     }
 
     [McpServerTool(Name = "git_diff", ReadOnly = true)]
@@ -54,6 +111,12 @@ public sealed class DevTools(PathGuard guard)
         if (diff.ExitCode != 0) result += "git diff failed\n" + diff.Error;
 
         return result.Length > 20_000 ? result[..20_000] + "\n... truncated" : result;
+    }
+
+    private static string Errors(string output)
+    {
+        var errors = Lines(output).Where(l => l.Contains(": error ")).Distinct().Take(30).ToList();
+        return string.Join('\n', errors.Count > 0 ? errors : Lines(output).TakeLast(30));
     }
 
     private static string[] Lines(string text) =>
