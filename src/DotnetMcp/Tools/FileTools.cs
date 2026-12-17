@@ -9,7 +9,7 @@ namespace DotnetMcp.Tools;
 public sealed class FileTools(PathGuard guard)
 {
     private const int MaxResults = 200;
-    private static readonly string[] Ignored = ["bin", "obj", ".git", ".vs", "node_modules"];
+    private static readonly string[] Ignored = ["bin", "obj", ".git", ".vs", ".idea", "node_modules"];
 
     [McpServerTool(Name = "list_files", ReadOnly = true)]
     [Description("Lists project files recursively, skipping build output.")]

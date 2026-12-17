@@ -5,7 +5,7 @@ namespace DotnetMcp;
 
 public static class ProcessRunner
 {
-    public static async Task<(int ExitCode, string Output)> RunAsync(
+    public static async Task<(int ExitCode, string Output, string Error)> RunAsync(
         string fileName, string workingDirectory, CancellationToken token, params string[] args)
     {
         var info = new ProcessStartInfo(fileName)
@@ -35,13 +35,13 @@ public static class ProcessRunner
         try
         {
             await process.WaitForExitAsync(timeout.Token);
-            return (process.ExitCode, await stdout + await stderr);
+            return (process.ExitCode, await stdout, await stderr);
         }
         catch (OperationCanceledException)
         {
             process.Kill(entireProcessTree: true);
             token.ThrowIfCancellationRequested();
-            return (-1, "Timed out after 3 minutes");
+            return (-1, "Timed out after 3 minutes", "");
         }
     }
 }

@@ -12,11 +12,12 @@ public sealed class DevTools(PathGuard guard)
         [Description("Path to .sln, .slnx, .csproj or folder")] string path = ".",
         CancellationToken token = default)
     {
-        var (code, output) = await ProcessRunner.RunAsync(
+        var (code, stdout, stderr) = await ProcessRunner.RunAsync(
             "dotnet", guard.Root, token, "build", guard.Resolve(path), "--nologo", "-v:q");
 
         if (code == 0) return "Build succeeded";
 
+        var output = stdout + "\n" + stderr;
         var errors = Lines(output).Where(l => l.Contains(": error ")).Distinct().Take(30).ToList();
         return "Build failed\n" + string.Join('\n', errors.Count > 0 ? errors : Lines(output).TakeLast(30));
     }
@@ -25,13 +26,18 @@ public sealed class DevTools(PathGuard guard)
     [Description("Runs tests and returns the summary and failures.")]
     public async Task<string> Test(string path = ".", CancellationToken token = default)
     {
-        var (code, output) = await ProcessRunner.RunAsync(
+        var (code, stdout, stderr) = await ProcessRunner.RunAsync(
             "dotnet", guard.Root, token, "test", guard.Resolve(path), "--nologo", "-v:q");
 
-        var lines = Lines(output);
-        return code == 0
+        var lines = Lines(stdout + "\n" + stderr);
+        if (code != 0)
+            return "Tests failed\n" + string.Join('\n', lines.TakeLast(60));
+
+        // exit code 0 also means "there was nothing to run"
+        var ran = lines.Any(l => l.Contains("total:", StringComparison.OrdinalIgnoreCase));
+        return ran
             ? "Tests succeeded\n" + string.Join('\n', lines.TakeLast(5))
-            : "Tests failed\n" + string.Join('\n', lines.TakeLast(60));
+            : "No tests were run";
     }
 
     [McpServerTool(Name = "git_diff", ReadOnly = true)]
@@ -43,6 +49,10 @@ public sealed class DevTools(PathGuard guard)
             "git", guard.Root, token, "diff", "HEAD", "--no-ext-diff", "--no-textconv");
 
         var result = status.Output + "\n" + diff.Output;
+        // git writes warnings to stderr, show it only when a command failed
+        if (status.ExitCode != 0) return "git status failed\n" + status.Error;
+        if (diff.ExitCode != 0) result += "git diff failed\n" + diff.Error;
+
         return result.Length > 20_000 ? result[..20_000] + "\n... truncated" : result;
     }
 
