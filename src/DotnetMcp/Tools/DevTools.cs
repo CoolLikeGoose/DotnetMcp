@@ -105,9 +105,11 @@ public sealed class DevTools(PathGuard guard)
         var diff = await ProcessRunner.RunAsync(
             "git", guard.Root, token, "diff", "HEAD", "--no-ext-diff", "--no-textconv");
 
-        var result = status.Output + "\n" + diff.Output;
         // git writes warnings to stderr, show it only when a command failed
         if (status.ExitCode != 0) return "git status failed\n" + status.Error;
+
+        var result = GitOutputFilter.FilterStatus(status.Output, guard.IsDeniedRelative)
+            + "\n\n" + GitOutputFilter.FilterDiff(diff.Output, guard.IsDeniedRelative);
         if (diff.ExitCode != 0) result += "git diff failed\n" + diff.Error;
 
         return result.Length > 20_000 ? result[..20_000] + "\n... truncated" : result;

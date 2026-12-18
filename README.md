@@ -70,9 +70,31 @@ To try the server without a client, use the [MCP Inspector](https://github.com/m
 npx @modelcontextprotocol/inspector C:/Tools/DotnetMcp/DotnetMcp.exe C:/path/to/your/project
 ```
 
+## Hiding files
+
+Files that may hold secrets are hidden by default: `.env`, `.env.*`, `*.pfx`, `*.p12`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*` and `secrets.json`. Templates such as `.env.example` stay visible.
+
+Hidden files cannot be read, searched, created, edited, deleted or committed, they are left out of `list_files`, and their changes are removed from the `git_diff` output.
+
+Add your own patterns with `--deny` (repeat it as needed). A pattern without `/` is matched against every path segment, a pattern with `/` against the whole path relative to the project root. `*`, `?` and `**` are supported, case is ignored.
+
+```json
+"args": [
+  "C:/path/to/your/project",
+  "--deny", "private",
+  "--deny", "config/prod/**",
+  "--deny", "**/appsettings.Production.json"
+]
+```
+
+Use `--no-default-deny` to drop the built-in list and keep only your own patterns.
+
+The list is passed as arguments on purpose: a file inside the project could be edited through the server itself, the client configuration cannot.
+
 ## Security
 
 - All paths are resolved against the project root. Paths that leave it, symbolic links and anything inside `.git` are rejected.
+- The deny list protects against accidental leaks of secrets. It is not a sandbox: `dotnet_build` and `dotnet_test` run the project's code, which can read any file the user can.
 - There is no tool that runs arbitrary commands, and nothing that deletes directories or pushes.
 - `dotnet_build` and `dotnet_test` execute the project's code, and `git_commit` runs the repository's git hooks. Only connect projects you trust.
 - Every command has a three-minute timeout and gets no access to the server's stdin.
@@ -83,6 +105,7 @@ npx @modelcontextprotocol/inspector C:/Tools/DotnetMcp/DotnetMcp.exe C:/path/to/
 src/DotnetMcp/      the server
   Tools/            MCP tools (files, build, test, git)
   PathGuard.cs      path validation
+  DenyList.cs       hidden file patterns
   ProcessRunner.cs  child process runner with timeout
   TrxReport.cs      test result parser
 tests/DotnetMcp.Tests/

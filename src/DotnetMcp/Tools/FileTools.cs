@@ -111,7 +111,8 @@ public sealed class FileTools(PathGuard guard)
         var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
 
         foreach (var file in Directory.EnumerateFiles(directory, "*", options))
-            yield return file;
+            if (!guard.IsDenied(file))
+                yield return file;
 
         foreach (var child in Directory.EnumerateDirectories(directory, "*", options))
         {

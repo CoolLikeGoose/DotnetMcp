@@ -3,9 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-if (args.Length != 1 || !Directory.Exists(args[0]))
+var options = Options.Parse(args);
+if (options is null || !Directory.Exists(options.Root))
 {
-    Console.Error.WriteLine("Usage: DotnetMcp <project-root>");
+    Console.Error.WriteLine("Usage: DotnetMcp <project-root> [--deny <glob>]... [--no-default-deny]");
     return 1;
 }
 
@@ -14,7 +15,7 @@ var builder = Host.CreateApplicationBuilder();
 // stdout is reserved for the MCP protocol, so all logs go to stderr
 builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
 
-builder.Services.AddSingleton(new PathGuard(args[0]));
+builder.Services.AddSingleton(new PathGuard(options.Root, options.DenyList));
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()

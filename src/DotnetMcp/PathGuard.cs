@@ -2,9 +2,16 @@ using ModelContextProtocol;
 
 namespace DotnetMcp;
 
-public sealed class PathGuard(string root)
+public sealed class PathGuard(string root, DenyList? deny = null)
 {
+    private readonly DenyList _deny = deny ?? DenyList.None;
+
     public string Root { get; } = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+
+    public bool IsDenied(string fullPath) =>
+        _deny.IsDenied(Path.GetRelativePath(Root, fullPath));
+
+    public bool IsDeniedRelative(string relativePath) => _deny.IsDenied(relativePath);
 
     public string Resolve(string relativePath)
     {
@@ -25,6 +32,9 @@ public sealed class PathGuard(string root)
             if (part != "." && new FileInfo(current).LinkTarget is not null)
                 throw new McpException($"Symbolic links are not allowed: {relativePath}");
         }
+
+        if (_deny.IsDenied(relative))
+            throw new McpException($"Access denied by the deny list: {relativePath}");
 
         return full;
     }
