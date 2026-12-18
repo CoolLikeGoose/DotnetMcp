@@ -94,6 +94,18 @@ public sealed class FileTools(PathGuard guard)
         return $"Updated {path}";
     }
 
+    [McpServerTool(Name = "delete_file", Destructive = true)]
+    [Description("Deletes a single file. Directories cannot be deleted.")]
+    public string DeleteFile(string path)
+    {
+        var full = guard.Resolve(path);
+        if (!File.Exists(full))
+            throw new McpException($"File not found: {path}");
+
+        File.Delete(full);
+        return $"Deleted {path}";
+    }
+
     private IEnumerable<string> Enumerate(string directory)
     {
         var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
