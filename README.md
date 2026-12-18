@@ -1,5 +1,7 @@
 # DotnetMcp
 
+[![CI](https://github.com/CoolLikeGoose/DotnetMcp/actions/workflows/ci.yml/badge.svg)](https://github.com/CoolLikeGoose/DotnetMcp/actions/workflows/ci.yml)
+
 An [MCP](https://modelcontextprotocol.io) server for .NET development. Point it at a project directory and an MCP client such as Claude Desktop can read and edit files, build, run tests and commit, without copy-pasting code back and forth.
 
 The server talks to the client over stdio and is limited to the single directory it is started with.
