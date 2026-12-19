@@ -33,7 +33,7 @@ public sealed class DenyListIntegrationTests : IDisposable
     public void WriteTools_DeniedFile_Throw()
     {
         Assert.Throws<McpException>(() => _tools.CreateFile("new/.env.local", "x"));
-        Assert.Throws<McpException>(() => _tools.ReplaceInFile(".env", "secret", "other"));
+        Assert.Throws<McpException>(() => _tools.ReplaceInFile(".env", [new ReplaceEdit("secret", "other")]));
         Assert.Throws<McpException>(() => _tools.DeleteFile(".env"));
         Assert.Equal("TOKEN=secret-value", File.ReadAllText(Path.Combine(_temp.Root, ".env")));
     }

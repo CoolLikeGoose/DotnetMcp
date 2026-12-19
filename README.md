@@ -14,14 +14,22 @@ The server talks to the client over stdio and is limited to the single directory
 | `search` | Case-insensitive text search. Returns `file:line: text`. |
 | `read_file` | Reads a range of lines from a file. |
 | `create_file` | Creates a new file. Fails if it already exists. |
-| `replace_in_file` | Replaces a fragment that occurs exactly once. Keeps the file's BOM and line endings. |
+| `replace_in_file` | Applies several edits in one call, each `oldText` must occur exactly once. All or none are applied. Keeps the file's BOM and line endings. |
 | `delete_file` | Deletes a single file. Directories cannot be deleted. |
 | `dotnet_build` | Builds a solution or project and returns only the errors. |
 | `dotnet_test` | Runs tests, optionally filtered. Returns counts and, for failures, the test name, message and line. |
-| `git_diff` | Shows `git status` and uncommitted changes. |
+| `git_diff` | Shows `git status`. With `path`, shows the diff of that file or directory (`.` for everything). |
 | `git_commit` | Commits only the listed files. Never pushes. |
 
-Output is kept short on purpose: partial file reads, single-match edits and trimmed build and test results keep the amount of text sent to the model small.
+## Token usage
+
+Everything a tool returns stays in the model's context for the rest of the conversation, so output is kept small on purpose:
+
+- `list_files` and `search` print each directory or file once instead of repeating the path on every line. Long lines are cut and `search` returns at most 50 matches by default.
+- `read_file` and `search` refuse binary files. `read_file` adds a `[lines a-b of N]` header only when it returns part of a file, and caps the result at about 30,000 characters.
+- `replace_in_file` takes several edits per call, because every extra call costs a full round trip. Errors name the edit and, for ambiguous matches, the line numbers.
+- `git_diff` returns only the status by default. A diff is shown on request, with two lines of context and no `index` lines.
+- Build and test errors use paths relative to the project root, without the trailing `[project.csproj]` that MSBuild appends.
 
 ## Requirements
 

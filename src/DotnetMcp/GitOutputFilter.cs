@@ -41,7 +41,8 @@ public static class GitOutputFilter
                 }
             }
 
-            if (!skipping) result.Add(line);
+            // "index abc..def 100644" lines say nothing useful to a reader
+            if (!skipping && !line.StartsWith("index ")) result.Add(line);
         }
 
         return string.Join('\n', result);

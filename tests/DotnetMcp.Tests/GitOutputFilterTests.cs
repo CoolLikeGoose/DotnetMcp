@@ -45,4 +45,15 @@ public sealed class GitOutputFilterTests
         Assert.Contains("+also visible", result);
         Assert.Contains("[diff of .env hidden by the deny list]", result);
     }
+
+    [Fact]
+    public void FilterDiff_DropsIndexLinesButKeepsContent()
+    {
+        var diff = "diff --git a/A.cs b/A.cs\nindex 1a2b3c..4d5e6f 100644\n--- a/A.cs\n+++ b/A.cs\n+index = 1";
+
+        var result = GitOutputFilter.FilterDiff(diff, IsDenied);
+
+        Assert.DoesNotContain("1a2b3c", result);
+        Assert.Contains("+index = 1", result);
+    }
 }

@@ -8,6 +8,8 @@ namespace DotnetMcp.Tools;
 [McpServerToolType]
 public sealed class DevTools(PathGuard guard)
 {
+    private const int MaxDiffChars = 12_000;
+
     [McpServerTool(Name = "dotnet_build")]
     [Description("Builds the project and returns errors only.")]
     public async Task<string> Build(
@@ -50,7 +52,8 @@ public sealed class DevTools(PathGuard guard)
             var failures = reports.SelectMany(r => r.Failures).Take(10).ToList();
 
             if (failures.Count > 0)
-                return $"Tests failed ({summary})\n\n" + string.Join("\n\n", failures);
+                return $"Tests failed ({summary})\n\n"
+                    + OutputFormat.RelativePaths(string.Join("\n\n", failures), guard.Root);
             if (code != 0)
                 return "Test run failed\n" + Errors(stdout + "\n" + stderr);
 
@@ -98,27 +101,41 @@ public sealed class DevTools(PathGuard guard)
     }
 
     [McpServerTool(Name = "git_diff", ReadOnly = true)]
-    [Description("Shows git status and uncommitted changes.")]
-    public async Task<string> GitDiff(CancellationToken token = default)
+    [Description("Shows git status. With path, shows the diff of that file or directory ('.' for everything).")]
+    public async Task<string> GitDiff(string? path = null, CancellationToken token = default)
     {
         var status = await ProcessRunner.RunAsync("git", guard.Root, token, "status", "--short");
-        var diff = await ProcessRunner.RunAsync(
-            "git", guard.Root, token, "diff", "HEAD", "--no-ext-diff", "--no-textconv");
 
         // git writes warnings to stderr, show it only when a command failed
         if (status.ExitCode != 0) return "git status failed\n" + status.Error;
 
-        var result = GitOutputFilter.FilterStatus(status.Output, guard.IsDeniedRelative)
-            + "\n\n" + GitOutputFilter.FilterDiff(diff.Output, guard.IsDeniedRelative);
-        if (diff.ExitCode != 0) result += "git diff failed\n" + diff.Error;
+        // status alone is cheap, a full diff is not: the diff is shown only on request
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            var files = GitOutputFilter.FilterStatus(status.Output, guard.IsDeniedRelative);
+            return files.Length == 0 ? "No changes" : files;
+        }
 
-        return result.Length > 20_000 ? result[..20_000] + "\n... truncated" : result;
+        var relative = Path.GetRelativePath(guard.Root, guard.Resolve(path));
+        var diff = await ProcessRunner.RunAsync(
+            "git", guard.Root, token,
+            "--literal-pathspecs", "diff", "HEAD", "-U2", "--no-color", "--no-ext-diff", "--no-textconv", "--", relative);
+
+        if (diff.ExitCode != 0) return "git diff failed\n" + diff.Error;
+
+        var result = GitOutputFilter.FilterDiff(diff.Output, guard.IsDeniedRelative).Trim();
+        if (result.Length == 0) return $"No changes in {path} (untracked files are not part of the diff, use read_file)";
+
+        return result.Length > MaxDiffChars ? result[..MaxDiffChars] + "\n... truncated, request a narrower path" : result;
     }
 
-    private static string Errors(string output)
+    private string Errors(string output)
     {
-        var errors = Lines(output).Where(l => l.Contains(": error ")).Distinct().Take(30).ToList();
-        return string.Join('\n', errors.Count > 0 ? errors : Lines(output).TakeLast(30));
+        var errors = Lines(output).Where(l => l.Contains(": error ")).Select(l => OutputFormat.CompactError(l, guard.Root))
+            .Distinct().Take(30).ToList();
+        return string.Join('\n', errors.Count > 0
+            ? errors
+            : Lines(output).TakeLast(30).Select(l => OutputFormat.CompactError(l, guard.Root)));
     }
 
     private static string[] Lines(string text) =>

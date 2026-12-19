@@ -23,7 +23,7 @@ public sealed record TrxReport(int Total, int Passed, int Failed, IReadOnlyList<
     {
         var error = result.Element(Ns + "Output")?.Element(Ns + "ErrorInfo");
         var message = (string?)error?.Element(Ns + "Message") ?? "";
-        if (message.Length > 1000) message = message[..1000] + "...";
+        message = OutputFormat.Truncate(message, 500);
 
         // the first frame with a line number points at the failing code
         var frame = ((string?)error?.Element(Ns + "StackTrace"))?
