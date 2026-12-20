@@ -21,7 +21,7 @@ The server talks to the client over stdio and is limited to the single directory
 | `dotnet_build` | Builds a solution or project and returns only the errors. |
 | `dotnet_test` | Runs tests, optionally filtered. Returns counts and, for failures, the test name, message and line. |
 | `git_diff` | Shows `git status`. With `path`, shows the diff of that file or directory (`.` for everything). |
-| `git_commit` | Commits only the listed files. Never pushes. |
+| `git_commit` | Commits only the listed files. Blocks the commit if the added lines contain credentials. Never pushes. |
 
 ## Token usage
 
@@ -102,6 +102,16 @@ Use `--no-default-deny` to drop the built-in list and keep only your own pattern
 
 The list is passed as arguments on purpose: a file inside the project could be edited through the server itself, the client configuration cannot.
 
+## Secret scan
+
+Before `git_commit` commits, the lines it is about to add are checked for credentials: AWS, GitHub, Slack, Stripe, Google and AI provider keys, private key blocks, JWTs, passwords in connection strings and quoted values assigned to names like `apiKey`, `secret` or `token`. Only added lines are scanned, so existing code is not reported again.
+
+If something is found, nothing is committed, the files are unstaged and the result lists `file:line kind`. The secret itself is never printed.
+
+For a false positive add `secret-scan:ignore` to the line, for example in a comment. Use `--no-secret-scan` in the arguments to switch the scan off.
+
+This is a pattern check, not a guarantee: unusual secrets will pass, so keep real secrets out of the repository anyway.
+
 ## Security
 
 - All paths are resolved against the project root. Paths that leave it, symbolic links and anything inside `.git` are rejected.
@@ -117,6 +127,7 @@ src/DotnetMcp/      the server
   Tools/            MCP tools (files, build, test, git)
   PathGuard.cs      path validation
   DenyList.cs       hidden file patterns
+  SecretScanner.cs  credential patterns for git_commit
   CSharpOutline.cs  outline and member extraction with Roslyn
   ProcessRunner.cs  child process runner with timeout
   TrxReport.cs      test result parser

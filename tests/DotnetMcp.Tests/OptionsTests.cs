@@ -34,6 +34,13 @@ public sealed class OptionsTests
     }
 
     [Fact]
+    public void Parse_NoSecretScan_DisablesScanning()
+    {
+        Assert.True(Options.Parse(["C:/project"])!.SecretScan);
+        Assert.False(Options.Parse(["C:/project", "--no-secret-scan"])!.SecretScan);
+    }
+
+    [Fact]
     public void Parse_InvalidArguments_ReturnsNull()
     {
         string[][] invalid =

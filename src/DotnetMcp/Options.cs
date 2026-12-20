@@ -1,13 +1,14 @@
 namespace DotnetMcp;
 
-public sealed record Options(string Root, DenyList DenyList)
+public sealed record Options(string Root, DenyList DenyList, bool SecretScan = true)
 {
-    /// <summary>Parses "root [--deny glob]... [--no-default-deny]". Returns null on invalid input.</summary>
+    /// <summary>Parses "root [--deny glob]... [--no-default-deny] [--no-secret-scan]". Returns null on invalid input.</summary>
     public static Options? Parse(string[] args)
     {
         string? root = null;
         var deny = new List<string>();
         var useDefaults = true;
+        var secretScan = true;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -20,6 +21,9 @@ public sealed record Options(string Root, DenyList DenyList)
                 case "--no-default-deny":
                     useDefaults = false;
                     break;
+                case "--no-secret-scan":
+                    secretScan = false;
+                    break;
                 case var arg when arg.StartsWith("--") || root is not null:
                     return null;
                 case var arg:
@@ -31,6 +35,6 @@ public sealed record Options(string Root, DenyList DenyList)
         if (root is null) return null;
 
         List<string> patterns = useDefaults ? [.. DenyList.Defaults, .. deny] : deny;
-        return new Options(root, new DenyList(patterns));
+        return new Options(root, new DenyList(patterns), secretScan);
     }
 }

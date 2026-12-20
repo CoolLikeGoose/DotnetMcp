@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 var options = Options.Parse(args);
 if (options is null || !Directory.Exists(options.Root))
 {
-    Console.Error.WriteLine("Usage: DotnetMcp <project-root> [--deny <glob>]... [--no-default-deny]");
+    Console.Error.WriteLine("Usage: DotnetMcp <project-root> [--deny <glob>]... [--no-default-deny] [--no-secret-scan]");
     return 1;
 }
 
@@ -16,6 +16,7 @@ var builder = Host.CreateApplicationBuilder();
 builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
 
 builder.Services.AddSingleton(new PathGuard(options.Root, options.DenyList));
+builder.Services.AddSingleton(new SecretScanner(options.SecretScan));
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()

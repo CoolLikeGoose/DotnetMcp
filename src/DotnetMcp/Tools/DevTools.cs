@@ -6,7 +6,7 @@ using ModelContextProtocol.Server;
 namespace DotnetMcp.Tools;
 
 [McpServerToolType]
-public sealed class DevTools(PathGuard guard)
+public sealed class DevTools(PathGuard guard, SecretScanner scanner)
 {
     private const int MaxDiffChars = 12_000;
 
@@ -90,6 +90,9 @@ public sealed class DevTools(PathGuard guard)
             var add = await ProcessRunner.RunAsync(
                 "git", guard.Root, token, ["--literal-pathspecs", "add", "--", .. existing]);
             if (add.ExitCode != 0) return "git add failed\n" + add.Error;
+
+            var blocked = await CheckForSecretsAsync(existing, token);
+            if (blocked is not null) return blocked;
         }
 
         var commit = await ProcessRunner.RunAsync(
@@ -127,6 +130,28 @@ public sealed class DevTools(PathGuard guard)
         if (result.Length == 0) return $"No changes in {path} (untracked files are not part of the diff, use read_file)";
 
         return result.Length > MaxDiffChars ? result[..MaxDiffChars] + "\n... truncated, request a narrower path" : result;
+    }
+
+    private async Task<string?> CheckForSecretsAsync(string[] paths, CancellationToken token)
+    {
+        if (!scanner.Enabled) return null;
+
+        // the staged diff is exactly what will be committed, only added lines are scanned
+        var staged = await ProcessRunner.RunAsync(
+            "git", guard.Root, token,
+            ["--literal-pathspecs", "diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--", .. paths]);
+
+        var findings = scanner.Scan(staged.Output);
+        if (findings.Count == 0) return null;
+
+        // unstage, so that nothing is left half-prepared
+        await ProcessRunner.RunAsync("git", guard.Root, token, ["--literal-pathspecs", "reset", "-q", "--", .. paths]);
+
+        var lines = findings.Take(20).Select(f => $"{f.File}:{f.Line} {f.Kind}");
+        return "Commit blocked: possible secrets found. Nothing was committed, the files were unstaged.\n"
+            + string.Join('\n', lines)
+            + (findings.Count > 20 ? $"\n... and {findings.Count - 20} more" : "")
+            + $"\nRemove the secret, or add '{SecretScanner.IgnoreMarker}' to the line if it is a false positive.";
     }
 
     private string Errors(string output)
