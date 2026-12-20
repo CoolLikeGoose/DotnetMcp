@@ -10,6 +10,7 @@ namespace DotnetMcp;
 public static class OutputFormat
 {
     public const int MaxLineLength = 200;
+    public const int MaxResultChars = 30_000;
 
     private static readonly Regex ProjectSuffix =
         new(@"\s*\[[^\]]+\.(cs|vb|fs)proj\]\s*$", RegexOptions.Compiled);

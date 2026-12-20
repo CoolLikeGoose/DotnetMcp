@@ -13,6 +13,8 @@ The server talks to the client over stdio and is limited to the single directory
 | `list_files` | Lists project files recursively, skipping `bin`, `obj`, `.git`, `.vs`, `.idea` and `node_modules`. |
 | `search` | Case-insensitive text search. Returns `file:line: text`. |
 | `read_file` | Reads a range of lines from a file. |
+| `outline` | Lists the types and members of a C# file with line numbers (Roslyn, syntax only). |
+| `read_symbol` | Reads one C# type or member by name, e.g. `Search` or `FileTools.Search`, including all overloads. |
 | `create_file` | Creates a new file. Fails if it already exists. |
 | `replace_in_file` | Applies several edits in one call, each `oldText` must occur exactly once. All or none are applied. Keeps the file's BOM and line endings. |
 | `delete_file` | Deletes a single file. Directories cannot be deleted. |
@@ -27,6 +29,7 @@ Everything a tool returns stays in the model's context for the rest of the conve
 
 - `list_files` and `search` print each directory or file once instead of repeating the path on every line. Long lines are cut and `search` returns at most 50 matches by default.
 - `read_file` and `search` refuse binary files. `read_file` adds a `[lines a-b of N]` header only when it returns part of a file, and caps the result at about 30,000 characters.
+- `outline` and `read_symbol` let the model read one method instead of a whole file.
 - `replace_in_file` takes several edits per call, because every extra call costs a full round trip. Errors name the edit and, for ambiguous matches, the line numbers.
 - `git_diff` returns only the status by default. A diff is shown on request, with two lines of context and no `index` lines.
 - Build and test errors use paths relative to the project root, without the trailing `[project.csproj]` that MSBuild appends.
@@ -114,6 +117,7 @@ src/DotnetMcp/      the server
   Tools/            MCP tools (files, build, test, git)
   PathGuard.cs      path validation
   DenyList.cs       hidden file patterns
+  CSharpOutline.cs  outline and member extraction with Roslyn
   ProcessRunner.cs  child process runner with timeout
   TrxReport.cs      test result parser
 tests/DotnetMcp.Tests/
