@@ -134,6 +134,10 @@ src/DotnetMcp/      the server
 tests/DotnetMcp.Tests/
 ```
 
+## License
+
+MIT, see [LICENSE](LICENSE).
+
 ## Development notes
 
 stdout is reserved for the MCP protocol. Anything written there by the server or by a child process corrupts the stream, so logs go to stderr.
